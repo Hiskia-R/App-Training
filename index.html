@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log Latihan</title>
+<style>
+body { font-family: Arial, sans-serif; background: #f4f7fb; color: #222; margin: 0; padding: 20px; }
+.kotak { max-width: 800px; margin: 0 auto; }
+h1 { color: #1565c0; margin-top: 0; }
+.panel { background: white; border: 1px solid #d0d7e2; border-radius: 6px; padding: 16px; margin-bottom: 16px; }
+.ringkasan { display: flex; gap: 12px; }
+.ringkasan div { flex: 1; text-align: center; }
+.ringkasan b { display: block; font-size: 26px; color: #1565c0; }
+label { display: block; margin-top: 10px; font-size: 14px; }
+input, select, textarea { width: 100%; padding: 7px; margin-top: 3px; box-sizing: border-box; border: 1px solid #b8c4d6; }
+button { padding: 7px 12px; margin-top: 12px; cursor: pointer; border: 1px solid #1976d2; background: #1976d2; color: white; border-radius: 4px; }
+button.biasa { background: white; color: #1976d2; }
+button.merah { background: white; color: #b3261e; border-color: #b3261e; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; padding: 8px; border-bottom: 2px solid #d0d7e2; color: #1565c0; }
+td { padding: 8px; border-bottom: 1px solid #e6ebf2; vertical-align: top; }
+td button { margin-top: 0; padding: 3px 8px; }
+.tabel { overflow-x: auto; }
+</style>
+</head>
+<body>
+<div class="kotak">
+  <h1>Log Latihan</h1>
+  <div class="panel ringkasan">
+    <div><b id="totalSesi">0</b>total sesi</div>
+    <div><b id="totalMenit">0</b>total menit</div>
+    <div><b id="rataCapek">0</b>rata-rata capek</div>
+  </div>
+  <form class="panel" onsubmit="simpan(event)">
+    <h3 id="judulForm">Tambah Latihan</h3>
+    <input type="hidden" id="idLatihan">
+    <label>Tanggal <input type="date" id="tanggal" required></label>
+    <label>Jenis latihan
+      <select id="jenis">
+        <option>Lari</option>
+        <option>Gym</option>
+        <option>Renang</option>
+        <option>Bersepeda</option>
+        <option>Lainnya</option>
+      </select>
+    </label>
+    <label>Durasi (menit) <input type="number" id="durasi" min="1" required></label>
+    <label>Tingkat capek (1-10) <input type="number" id="capek" min="1" max="10" value="5"></label>
+    <label>Catatan <textarea id="catatan" rows="2"></textarea></label>
+    <button type="submit" id="tombolSimpan">Simpan</button>
+    <button type="button" class="biasa" onclick="kosongkanForm()">Batal</button>
+  </form>
+  <div class="panel">
+    <input type="text" id="cari" placeholder="Cari jenis atau catatan..." oninput="tampilkan()">
+    <div class="tabel">
+      <table>
+        <thead>
+          <tr><th>Tanggal</th><th>Jenis</th><th>Durasi</th><th>Capek</th><th>Catatan</th><th></th></tr>
+        </thead>
+        <tbody id="isiTabel"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<script>
+var db;
+var semua = [];
+var buka = indexedDB.open("dbLatihanSimpel", 1);
+buka.onupgradeneeded = function (e) {
+  e.target.result.createObjectStore("latihan", { keyPath: "id", autoIncrement: true });
+};
+buka.onsuccess = function (e) {
+  db = e.target.result;
+  kosongkanForm();
+  ambilData();
+};
+function ambilData() {
+  var req = db.transaction("latihan", "readonly").objectStore("latihan").getAll();
+  req.onsuccess = function () {
+    semua = req.result;
+    tampilkan();
+  };
+}
+function tambahData(data) {
+  var tx = db.transaction("latihan", "readwrite");
+  tx.objectStore("latihan").add(data);
+  tx.oncomplete = ambilData;
+}
+function ubahData(data) {
+  var tx = db.transaction("latihan", "readwrite");
+  tx.objectStore("latihan").put(data);
+  tx.oncomplete = ambilData;
+}
+function hapusData(id) {
+  if (!confirm("Yakin mau hapus?")) return;
+  var tx = db.transaction("latihan", "readwrite");
+  tx.objectStore("latihan").delete(id);
+  tx.oncomplete = ambilData;
+}
+function aman(teks) {
+  var d = document.createElement("div");
+  d.textContent = teks;
+  return d.innerHTML;
+}
+function tampilkan() {
+  var kata = document.getElementById("cari").value.toLowerCase();
+  var hasil = semua.filter(function (l) {
+    return (l.jenis + " " + l.catatan).toLowerCase().indexOf(kata) !== -1;
+  });
+  hasil.sort(function (a, b) {
+    return b.tanggal.localeCompare(a.tanggal);
+  });
+  var html = "";
+  for (var i = 0; i < hasil.length; i++) {
+    var l = hasil[i];
+    html += "<tr>" +
+      "<td>" + l.tanggal + "</td>" +
+      "<td>" + aman(l.jenis) + "</td>" +
+      "<td>" + l.durasi + " mnt</td>" +
+      "<td>" + l.capek + "/10</td>" +
+      "<td>" + aman(l.catatan) + "</td>" +
+      "<td><button class='biasa' onclick='editData(" + l.id + ")'>Ubah</button> " +
+      "<button class='merah' onclick='hapusData(" + l.id + ")'>Hapus</button></td>" +
+      "</tr>";
+  }
+  if (html == "") html = "<tr><td colspan='6'>Belum ada data.</td></tr>";
+  document.getElementById("isiTabel").innerHTML = html;
+  var menit = 0;
+  var capek = 0;
+  for (var j = 0; j < semua.length; j++) {
+    menit += semua[j].durasi;
+    capek += semua[j].capek;
+  }
+  document.getElementById("totalSesi").textContent = semua.length;
+  document.getElementById("totalMenit").textContent = menit;
+  document.getElementById("rataCapek").textContent = semua.length ? (capek / semua.length).toFixed(1) : 0;
+}
+function simpan(e) {
+  e.preventDefault();
+  var id = document.getElementById("idLatihan").value;
+  var data = {
+    tanggal: document.getElementById("tanggal").value,
+    jenis: document.getElementById("jenis").value,
+    durasi: Number(document.getElementById("durasi").value),
+    capek: Number(document.getElementById("capek").value),
+    catatan: document.getElementById("catatan").value
+  };
+  if (id) {
+    data.id = Number(id);
+    ubahData(data);
+  } else {
+    tambahData(data);
+  }
+  kosongkanForm();
+}
+function editData(id) {
+  var l = semua.filter(function (x) { return x.id == id; })[0];
+  document.getElementById("idLatihan").value = l.id;
+  document.getElementById("tanggal").value = l.tanggal;
+  document.getElementById("jenis").value = l.jenis;
+  document.getElementById("durasi").value = l.durasi;
+  document.getElementById("capek").value = l.capek;
+  document.getElementById("catatan").value = l.catatan;
+  document.getElementById("judulForm").textContent = "Ubah Latihan";
+  document.getElementById("tombolSimpan").textContent = "Simpan Perubahan";
+  window.scrollTo(0, 0);
+}
+function kosongkanForm() {
+  document.getElementById("idLatihan").value = "";
+  document.getElementById("tanggal").value = new Date().toLocaleDateString("sv-SE"); // format tahun-bulan-hari
+  document.getElementById("jenis").value = "Lari";
+  document.getElementById("durasi").value = "";
+  document.getElementById("capek").value = 5;
+  document.getElementById("catatan").value = "";
+  document.getElementById("judulForm").textContent = "Tambah Latihan";
+  document.getElementById("tombolSimpan").textContent = "Simpan";
+}
+</script>
+</body>
+</html>
